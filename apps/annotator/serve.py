@@ -297,6 +297,17 @@ vlm_provider: VLMProvider | None = None
 SUPPORTED_EXTENSIONS = {".pdf", ".png", ".jpg", ".jpeg", ".jfif"}
 
 
+def _safe_resolve(rel_path: str, root: Path) -> Path:
+    """Resolve *rel_path* under *root* and verify containment.
+
+    Raises ``ValueError`` if the resolved path escapes *root*
+    (e.g. via ``../`` traversal).
+    """
+    resolved = (root / rel_path).resolve()
+    resolved.relative_to(root.resolve())  # raises ValueError on escape
+    return resolved
+
+
 def _state_file_for_queue(current_queue_dir: Path | None) -> Path | None:
     if not current_queue_dir:
         return None
@@ -467,7 +478,7 @@ def get_file_tests(rel_path: str, current_queue_dir: Path | None = None) -> dict
     if not resolved_queue:
         return {"test_rules": [], "expected_markdown": None}
 
-    file_path = resolved_queue / rel_path
+    file_path = _safe_resolve(rel_path, resolved_queue)
     test_json_path = file_path.parent / f"{file_path.stem}.test.json"
 
     if test_json_path.exists():
@@ -598,7 +609,7 @@ def save_file_tests(
     if not resolved_queue:
         return None
 
-    file_path = resolved_queue / rel_path
+    file_path = _safe_resolve(rel_path, resolved_queue)
     test_json_path = file_path.parent / f"{file_path.stem}.test.json"
     normalized_test_data = assign_missing_rule_ids(test_data)
 
@@ -651,7 +662,10 @@ def serve_file(rel_path: str):
     if not current_queue_dir:
         return jsonify({"error": "Queue directory not configured"}), 500
 
-    file_path = current_queue_dir / rel_path
+    try:
+        file_path = _safe_resolve(rel_path, current_queue_dir)
+    except ValueError:
+        return jsonify({"error": "Invalid path"}), 403
     if not file_path.exists():
         return jsonify({"error": "File not found"}), 404
 
@@ -830,7 +844,10 @@ def extract_page():
     if not source_path:
         return jsonify({"error": "No source file specified"}), 400
 
-    source_file = current_queue_dir / source_path
+    try:
+        source_file = _safe_resolve(source_path, current_queue_dir)
+    except ValueError:
+        return jsonify({"error": "Invalid path"}), 403
     if not source_file.exists():
         return jsonify({"error": "Source file not found"}), 404
 
@@ -925,7 +942,10 @@ def upload_files():
 
     # Determine target directory
     if subfolder:
-        target_dir = current_queue_dir / subfolder
+        try:
+            target_dir = _safe_resolve(subfolder, current_queue_dir)
+        except ValueError:
+            return jsonify({"error": "Invalid subfolder path"}), 403
     else:
         target_dir = current_queue_dir
 
@@ -982,15 +1002,12 @@ def delete_file(rel_path: str):
     if not current_queue_dir:
         return jsonify({"error": "No queue directory selected"}), 400
 
-    file_path = current_queue_dir / rel_path
-    if not file_path.exists():
-        return jsonify({"error": "File not found"}), 404
-
-    # Security check: ensure path is within queue_dir
     try:
-        file_path.resolve().relative_to(current_queue_dir.resolve())
+        file_path = _safe_resolve(rel_path, current_queue_dir)
     except ValueError:
         return jsonify({"error": "Invalid path"}), 403
+    if not file_path.exists():
+        return jsonify({"error": "File not found"}), 404
 
     current_state = load_state_from_path(_state_file_for_queue(current_queue_dir))
     try:
@@ -1029,15 +1046,16 @@ def rename_file(rel_path: str):
     if not new_name:
         return jsonify({"error": "New name is required"}), 400
 
-    file_path = current_queue_dir / rel_path
-    if not file_path.exists():
-        return jsonify({"error": "File not found"}), 404
+    # Reject directory separators in the new name to prevent path traversal
+    if "/" in new_name or "\\" in new_name or new_name in (".", ".."):
+        return jsonify({"error": "Invalid filename"}), 400
 
-    # Security check: ensure path is within queue_dir
     try:
-        file_path.resolve().relative_to(current_queue_dir.resolve())
+        file_path = _safe_resolve(rel_path, current_queue_dir)
     except ValueError:
         return jsonify({"error": "Invalid path"}), 403
+    if not file_path.exists():
+        return jsonify({"error": "File not found"}), 404
 
     # Ensure new name has same extension
     old_ext = file_path.suffix.lower()
@@ -1354,17 +1372,21 @@ def browse_directory():
     else:
         current_dir = Path(path).resolve()
 
-    # Security check - don't allow browsing outside reasonable paths
+    # Restrict browsing to base_browse_dir and its descendants
     try:
-        current_dir.relative_to(Path("/"))
+        current_dir.relative_to(base_browse_dir.resolve())
     except ValueError:
         current_dir = base_browse_dir
 
     if not current_dir.exists() or not current_dir.is_dir():
         current_dir = base_browse_dir
 
-    # Get parent directory
-    parent = str(current_dir.parent) if current_dir != current_dir.parent else None
+    # Get parent directory (but don't navigate above the browse root)
+    browse_root = base_browse_dir.resolve()
+    if current_dir != current_dir.parent and current_dir.resolve() != browse_root:
+        parent = str(current_dir.parent)
+    else:
+        parent = None
 
     # List directories only (for selecting queue directory)
     items = []
@@ -1407,7 +1429,7 @@ def get_parse_md_path(rel_path: str, current_queue_dir: Path | None = None) -> P
     if not resolved_queue:
         return None
 
-    file_path = resolved_queue / rel_path
+    file_path = _safe_resolve(rel_path, resolved_queue)
 
     # Check for supported parse result patterns
     patterns = [
@@ -1562,7 +1584,7 @@ def main() -> None:
 
     print(f"Starting server at http://{args.host}:{args.port}")
 
-    app.run(host=args.host, port=args.port, debug=True, threaded=True)
+    app.run(host=args.host, port=args.port, debug=False, threaded=True)
 
 
 if __name__ == "__main__":
