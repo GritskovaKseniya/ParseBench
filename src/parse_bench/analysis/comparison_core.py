@@ -6,9 +6,12 @@ making it suitable for use in the dashboard deployment where heavy deps aren't i
 """
 
 import json
+import logging
 import re
 from pathlib import Path
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 # Metric mapping for different product types
 COMPARISON_METRIC_MAP: dict[str, str] = {
@@ -26,7 +29,8 @@ def load_evaluation_report(pipeline_path: Path) -> dict | None:
     try:
         with open(report_file) as f:
             return json.load(f)  # type: ignore[no-any-return]
-    except Exception:
+    except (json.JSONDecodeError, OSError) as exc:
+        logger.warning("Failed to load evaluation report from %s: %s", report_file, exc)
         return None
 
 
@@ -51,7 +55,8 @@ def load_inference_result(pipeline_path: Path, test_id: str) -> dict | None:
     try:
         with open(result_path) as f:
             return json.load(f)  # type: ignore[no-any-return]
-    except Exception:
+    except (json.JSONDecodeError, OSError) as exc:
+        logger.warning("Failed to load inference result for %s: %s", test_id, exc)
         return None
 
 

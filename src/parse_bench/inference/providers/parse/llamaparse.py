@@ -1,5 +1,6 @@
 """Provider for LlamaParse PARSE and LAYOUT_DETECTION."""
 
+import logging
 import os
 import tempfile
 from datetime import datetime
@@ -38,6 +39,8 @@ from parse_bench.schemas.pipeline_io import (
     RawInferenceResult,
 )
 from parse_bench.schemas.product import ProductType
+
+logger = logging.getLogger(__name__)
 
 
 @register_provider("llamaparse")
@@ -280,6 +283,7 @@ class LlamaParseProvider(Provider):
             return {str(key): value for key, value in payload.items()}
         except Exception:
             # Logs endpoint should never break core parse execution.
+            logger.debug("Failed to fetch job logs for job %s", job_id, exc_info=True)
             return None
 
     def _extract_num_pages(self, raw_output: dict[str, Any]) -> int | None:

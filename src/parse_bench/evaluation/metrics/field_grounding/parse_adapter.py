@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from dataclasses import dataclass
 from typing import Any
@@ -32,6 +33,8 @@ from parse_bench.schemas.evaluation import MetricValue
 from parse_bench.schemas.parse_output import LayoutSegmentIR, ParseLayoutPageIR, ParseOutput
 from parse_bench.schemas.pipeline_io import InferenceResult
 from parse_bench.test_cases.schema import ExtractFieldTestRule
+
+logger = logging.getLogger(__name__)
 
 PARSE_FIELD_LOCALIZATION_IOU_THRESHOLD = FIELD_GROUNDING_STRICT_IOU_THRESHOLD
 
@@ -321,7 +324,8 @@ def _adapter_units(inference_result: InferenceResult) -> tuple[list[_SupportUnit
         if not callable(to_granular_pages):
             return [], []
         granular_pages = to_granular_pages(inference_result)
-    except Exception:
+    except Exception as exc:
+        logger.debug("Failed to get adapter units: %s", exc, exc_info=True)
         return [], []
 
     words: list[_SupportUnit] = []

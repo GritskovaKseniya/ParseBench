@@ -1,5 +1,6 @@
 """Evaluator for LAYOUT_DETECTION product type."""
 
+import logging
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import Any, Literal
@@ -46,6 +47,8 @@ from parse_bench.schemas.metrics import ConfusionMatrixMetrics
 from parse_bench.schemas.pipeline_io import InferenceResult
 from parse_bench.schemas.product import ProductType
 from parse_bench.test_cases.schema import LayoutDetectionTestCase, TestCase
+
+logger = logging.getLogger(__name__)
 
 # Core11 class names for evaluation
 CORE11_CLASS_NAMES = [label.value for label in CORE_LABELS]
@@ -1570,7 +1573,8 @@ class LayoutDetectionEvaluator(BaseEvaluator):
                     }
                     for gt in ground_truth
                 ]
-            except Exception:
+            except Exception as exc:
+                logger.debug("Skipping test case for confusion matrix: %s", exc)
                 continue
 
             if not ground_truth:

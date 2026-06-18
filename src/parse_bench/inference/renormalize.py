@@ -1,6 +1,7 @@
 """Utility to re-normalize existing raw inference results."""
 
 import json
+import logging
 import sys
 from pathlib import Path
 
@@ -11,6 +12,7 @@ from parse_bench.inference.pipelines import get_pipeline
 from parse_bench.inference.providers.registry import create_provider
 from parse_bench.schemas.pipeline_io import RawInferenceResult
 
+logger = logging.getLogger(__name__)
 console = Console()
 
 
@@ -43,8 +45,8 @@ def renormalize_results(
                 with open(metadata_path) as f:
                     metadata = json.load(f)
                 pipeline_name = metadata.get("pipeline_name")
-            except Exception:
-                pass
+            except (json.JSONDecodeError, OSError) as exc:
+                logger.warning("Failed to read metadata from %s: %s", metadata_path, exc)
 
     if pipeline_name is None:
         console.print("[red]Error: Pipeline name not provided and could not be detected from metadata.")
@@ -105,9 +107,9 @@ def renormalize_results(
                         skipped_count += 1
                         progress.update(task, advance=1)
                         continue
-                except Exception:
+                except (json.JSONDecodeError, OSError, KeyError) as exc:
                     # Invalid file, re-normalize
-                    pass
+                    logger.debug("Invalid normalized file %s, will re-normalize: %s", normalized_file, exc)
 
             try:
                 # Load raw result

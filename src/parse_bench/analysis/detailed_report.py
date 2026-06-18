@@ -14,6 +14,7 @@ It should be run as a separate step after evaluation to explore results in detai
 from __future__ import annotations
 
 import json
+import logging
 import re
 from pathlib import Path
 from typing import Any, cast
@@ -28,6 +29,8 @@ from parse_bench.analysis.metric_definitions import (
     tooltip_dict,
 )
 from parse_bench.schemas.evaluation import EvaluationSummary
+
+logger = logging.getLogger(__name__)
 
 
 def _render_markdown_to_html(md_text: str) -> str:
@@ -144,8 +147,8 @@ def _build_data_blob(
                     job_logs_html = raw_output.get("job_logs_html_local_path")
                     if isinstance(job_logs_html, str) and job_logs_html:
                         parse_job_logs_html_path_map[test_id] = job_logs_html
-            except Exception:
-                pass
+            except (json.JSONDecodeError, OSError) as exc:
+                logger.debug("Failed to load result file %s: %s", result_file, exc)
 
     if test_cases_dir and test_cases_dir.exists():
         for test_file in test_cases_dir.rglob("*.test.json"):
@@ -156,8 +159,8 @@ def _build_data_blob(
                     expected_map[test_id] = data["expected_markdown"]
                 elif data.get("expected_output"):
                     expected_map[test_id] = json.dumps(data["expected_output"], indent=2, ensure_ascii=False)
-            except Exception:
-                pass
+            except (json.JSONDecodeError, OSError) as exc:
+                logger.debug("Failed to load test file %s: %s", test_file, exc)
 
     # --- aggregate metrics (group avg/min/max) ---
     # Per-doc table count metrics are bookkeeping, not quality scores --
@@ -2149,8 +2152,8 @@ def generate_detailed_html_report(
             if candidate.exists():
                 try:
                     metadata = json.loads(candidate.read_text(encoding="utf-8"))
-                except Exception:
-                    pass
+                except (json.JSONDecodeError, OSError) as exc:
+                    logger.debug("Failed to load metadata from %s: %s", candidate, exc)
                 break
 
     # Extract pipeline info

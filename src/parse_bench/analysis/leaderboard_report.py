@@ -11,6 +11,7 @@ warm editorial palette) as the other reports.
 from __future__ import annotations
 
 import json
+import logging
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -18,6 +19,8 @@ from typing import Any
 from parse_bench.analysis.aggregation_report import _DEFAULT_METRICS
 from parse_bench.analysis.metric_definitions import display_name as _display_name
 from parse_bench.schemas.evaluation import EvaluationSummary
+
+logger = logging.getLogger(__name__)
 
 
 def _load_pipeline_data(pipeline_dir: Path) -> dict[str, Any] | None:
@@ -28,7 +31,8 @@ def _load_pipeline_data(pipeline_dir: Path) -> dict[str, Any] | None:
 
     try:
         metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
-    except Exception:
+    except (json.JSONDecodeError, OSError) as exc:
+        logger.warning("Failed to load pipeline metadata from %s: %s", metadata_path, exc)
         return None
 
     pm = metadata.get("pipeline", {})
@@ -44,7 +48,8 @@ def _load_pipeline_data(pipeline_dir: Path) -> dict[str, Any] | None:
             continue
         try:
             summary = EvaluationSummary.model_validate(json.loads(report_path.read_text(encoding="utf-8")))
-        except Exception:
+        except (json.JSONDecodeError, OSError, ValueError) as exc:
+            logger.warning("Failed to load evaluation summary from %s: %s", report_path, exc)
             continue
 
         # Extract avg metrics, same filtering as aggregation_report

@@ -1,6 +1,7 @@
 """Comparison tool for evaluating two different pipeline results."""
 
 import json
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -10,6 +11,8 @@ from parse_bench.schemas.evaluation import EvaluationResult, EvaluationSummary
 from parse_bench.schemas.pipeline_io import InferenceResult
 from parse_bench.test_cases import load_test_cases
 from parse_bench.test_cases.schema import LayoutDetectionTestCase
+
+logger = logging.getLogger(__name__)
 
 
 class PipelineComparison:
@@ -90,7 +93,8 @@ class PipelineComparison:
             with open(eval_report_path) as f:
                 data = json.load(f)
             return EvaluationSummary.model_validate(data)
-        except Exception:
+        except (json.JSONDecodeError, OSError, ValueError) as exc:
+            logger.warning("Failed to load evaluation summary from %s: %s", eval_report_path, exc)
             return None
 
     def _load_inference_result(self, output_dir: Path, test_id: str) -> InferenceResult | None:
@@ -118,7 +122,8 @@ class PipelineComparison:
             with open(result_path) as f:
                 data = json.load(f)
             return InferenceResult.model_validate(data)
-        except Exception:
+        except (json.JSONDecodeError, OSError, ValueError) as exc:
+            logger.warning("Failed to load inference result for %s: %s", test_id, exc)
             return None
 
     def _get_accuracy(self, eval_result: EvaluationResult) -> float | None:
@@ -158,7 +163,8 @@ class PipelineComparison:
                 }
                 for prediction in projected
             ]
-        except Exception:
+        except Exception as exc:
+            logger.debug("Failed to extract predictions: %s", exc, exc_info=True)
             return None
 
     def _get_gt_annotations(self, test_case: Any) -> list[dict] | None:

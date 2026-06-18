@@ -7,6 +7,7 @@ warm editorial design system (Newsreader / Plus Jakarta Sans / JetBrains Mono).
 import base64
 import html
 import json
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +17,8 @@ from parse_bench.analysis.metric_definitions import (
     display_name_dict,
     tooltip_dict,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def _get_file_data_url(file_path: Path) -> str | None:
@@ -40,7 +43,8 @@ def _get_file_data_url(file_path: Path) -> str | None:
             file_data = f.read()
             encoded = base64.b64encode(file_data).decode("utf-8")
             return f"data:{mime_type};base64,{encoded}"
-    except Exception:
+    except OSError as exc:
+        logger.debug("Failed to read file for data URL %s: %s", file_path, exc)
         return None
 
 
