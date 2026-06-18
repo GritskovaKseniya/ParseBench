@@ -5,6 +5,10 @@ from concurrent.futures import ProcessPoolExecutor
 from typing import Any
 
 from parse_bench.evaluation.evaluators.base import BaseEvaluator
+from parse_bench.evaluation.evaluators.rule_metrics import (
+    compute_per_type_pass_rates,
+    compute_weighted_composite,
+)
 from parse_bench.evaluation.metrics.field_grounding.parse_adapter import (
     compute_parse_field_grounding_metrics,
 )
@@ -257,37 +261,23 @@ class ParseEvaluator(BaseEvaluator):
                 # Add per-rule-type breakdown if available
                 if rule_result.metadata and "rule_results" in rule_result.metadata:
                     rule_results = rule_result.metadata["rule_results"]
-                    # Group by rule type
-                    rule_types: dict[str, list[dict[str, Any]]] = {}
-                    for result in rule_results:
-                        rule_type = result.get("type", "unknown")
-                        if rule_type not in rule_types:
-                            rule_types[rule_type] = []
-                        rule_types[rule_type].append(result)
 
                     # Calculate per-type pass rates using graduated scores
-                    per_type_avg: dict[str, float] = {}
-                    for rule_type, type_results in rule_types.items():
-                        total = len(type_results)
-                        score_sum = sum(r.get("score", 1.0 if r.get("passed", False) else 0.0) for r in type_results)
-                        pass_rate = score_sum / total if total > 0 else 0.0
-                        per_type_avg[rule_type] = pass_rate
-                        metrics.append(
-                            MetricValue(
-                                metric_name=f"rule_{rule_type}_pass_rate",
-                                value=pass_rate,
-                                metadata={
-                                    "score_sum": score_sum,
-                                    "total": total,
-                                    "rule_type": rule_type,
-                                },
-                            )
-                        )
+                    per_type_metrics = compute_per_type_pass_rates(
+                        rule_results, use_graduated_scores=True,
+                    )
+                    metrics.extend(per_type_metrics)
+                    per_type_avg: dict[str, float] = {
+                        m.metric_name.removeprefix("rule_").removesuffix("_pass_rate"): m.value
+                        for m in per_type_metrics
+                    }
 
                     # Per-angle breakdown for rotate_check rules
-                    if "rotate_check" in rule_types:
+                    if "rotate_check" in per_type_avg:
                         angle_groups: dict[str, list[dict[str, Any]]] = {}
-                        for r in rule_types["rotate_check"]:
+                        for r in rule_results:
+                            if r.get("type") != "rotate_check":
+                                continue
                             angle = r.get("expected_angle")
                             if angle is not None:
                                 key = f"{int(angle)}deg"
@@ -447,7 +437,6 @@ class ParseEvaluator(BaseEvaluator):
                     # Combined weighted metric across all normalized categories.
                     # Full-weight (1.0): text_correctness, text_styling, order, title_accuracy
                     # Reduced-weight (1/5): latex, code_block
-                    # Denominator = 4 + 1/5 + 1/5 = 4.4
                     _COMBINED_WEIGHTS: dict[str, float] = {
                         "normalized_text_correctness": 1.0,
                         "normalized_text_styling": 1.0,
@@ -456,27 +445,11 @@ class ParseEvaluator(BaseEvaluator):
                         "normalized_latex": 1.0 / 5.0,
                         "normalized_code_block": 1.0 / 5.0,
                     }
-                    weighted_sum = 0.0
-                    weight_sum = 0.0
-                    present_categories: dict[str, float] = {}
-                    for cat_name, weight in _COMBINED_WEIGHTS.items():
-                        if cat_name in _cat_values:
-                            weighted_sum += _cat_values[cat_name] * weight
-                            weight_sum += weight
-                            present_categories[cat_name] = _cat_values[cat_name]
-                    if weight_sum > 0:
-                        combined_value = weighted_sum / weight_sum
-                        metrics.append(
-                            MetricValue(
-                                metric_name="normalized_text_score",
-                                value=combined_value,
-                                metadata={
-                                    "weights": {k: v for k, v in _COMBINED_WEIGHTS.items() if k in present_categories},
-                                    "category_scores": present_categories,
-                                    "weight_sum": weight_sum,
-                                },
-                            )
-                        )
+                    combined = compute_weighted_composite(
+                        _cat_values, _COMBINED_WEIGHTS, "normalized_text_score",
+                    )
+                    if combined is not None:
+                        metrics.append(combined)
 
                     # Content Faithfulness: is the right content there, in the right order?
                     # Correctness (hallucination/omission) at full weight, order at half weight.
@@ -484,29 +457,11 @@ class ParseEvaluator(BaseEvaluator):
                         "normalized_text_correctness": 1.0,
                         "normalized_order": 0.5,
                     }
-                    faith_weighted_sum = 0.0
-                    faith_weight_sum = 0.0
-                    faith_categories: dict[str, float] = {}
-                    for cat_name, weight in _FAITHFULNESS_WEIGHTS.items():
-                        if cat_name in _cat_values:
-                            faith_weighted_sum += _cat_values[cat_name] * weight
-                            faith_weight_sum += weight
-                            faith_categories[cat_name] = _cat_values[cat_name]
-                    if faith_weight_sum > 0:
-                        faith_value = faith_weighted_sum / faith_weight_sum
-                        metrics.append(
-                            MetricValue(
-                                metric_name="content_faithfulness",
-                                value=faith_value,
-                                metadata={
-                                    "weights": {
-                                        k: v for k, v in _FAITHFULNESS_WEIGHTS.items() if k in faith_categories
-                                    },
-                                    "category_scores": faith_categories,
-                                    "weight_sum": faith_weight_sum,
-                                },
-                            )
-                        )
+                    faithfulness = compute_weighted_composite(
+                        _cat_values, _FAITHFULNESS_WEIGHTS, "content_faithfulness",
+                    )
+                    if faithfulness is not None:
+                        metrics.append(faithfulness)
 
                     # Semantic Formatting: is the meaningful markup preserved?
                     # Styling and titles at full weight, latex and code blocks at 1/5.
@@ -516,27 +471,11 @@ class ParseEvaluator(BaseEvaluator):
                         "normalized_latex": 1.0 / 5.0,
                         "normalized_code_block": 1.0 / 5.0,
                     }
-                    fmt_weighted_sum = 0.0
-                    fmt_weight_sum = 0.0
-                    fmt_categories: dict[str, float] = {}
-                    for cat_name, weight in _FORMATTING_WEIGHTS.items():
-                        if cat_name in _cat_values:
-                            fmt_weighted_sum += _cat_values[cat_name] * weight
-                            fmt_weight_sum += weight
-                            fmt_categories[cat_name] = _cat_values[cat_name]
-                    if fmt_weight_sum > 0:
-                        fmt_value = fmt_weighted_sum / fmt_weight_sum
-                        metrics.append(
-                            MetricValue(
-                                metric_name="semantic_formatting",
-                                value=fmt_value,
-                                metadata={
-                                    "weights": {k: v for k, v in _FORMATTING_WEIGHTS.items() if k in fmt_categories},
-                                    "category_scores": fmt_categories,
-                                    "weight_sum": fmt_weight_sum,
-                                },
-                            )
-                        )
+                    formatting = compute_weighted_composite(
+                        _cat_values, _FORMATTING_WEIGHTS, "semantic_formatting",
+                    )
+                    if formatting is not None:
+                        metrics.append(formatting)
 
         # Ground truth evaluation
         if test_case.expected_markdown:

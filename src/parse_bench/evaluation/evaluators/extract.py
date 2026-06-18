@@ -7,6 +7,9 @@ from collections.abc import Iterable
 from typing import Any
 
 from parse_bench.evaluation.evaluators.base import BaseEvaluator
+from parse_bench.evaluation.evaluators.rule_metrics import (
+    compute_per_type_pass_rates,
+)
 from parse_bench.evaluation.metrics.extract.json_subset_match_metric import (
     JsonSubsetMatchMetric,
 )
@@ -221,29 +224,12 @@ class ExtractEvaluator(BaseEvaluator):
 
                 # Add per-type pass rates when we actually executed extract rules
                 if return_metric and return_metric.metadata and "rule_results" in return_metric.metadata:
-                    rule_results = return_metric.metadata["rule_results"]
-                    rule_types: dict[str, list[dict[str, Any]]] = {}
-                    for result in rule_results:
-                        rule_type = result.get("type", "unknown")
-                        if rule_type not in rule_types:
-                            rule_types[rule_type] = []
-                        rule_types[rule_type].append(result)
-
-                    for rule_type, type_results in rule_types.items():
-                        passed = sum(1 for r in type_results if r.get("passed", False))
-                        total = len(type_results)
-                        pass_rate = passed / total if total > 0 else 0.0
-                        metrics.append(
-                            MetricValue(
-                                metric_name=f"rule_{rule_type}_pass_rate",
-                                value=pass_rate,
-                                metadata={
-                                    "passed": passed,
-                                    "total": total,
-                                    "rule_type": rule_type,
-                                },
-                            )
+                    metrics.extend(
+                        compute_per_type_pass_rates(
+                            return_metric.metadata["rule_results"],
+                            use_graduated_scores=False,
                         )
+                    )
 
         stats = build_operational_stats(inference_result)
 
