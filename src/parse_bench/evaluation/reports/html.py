@@ -2,6 +2,10 @@
 
 from pathlib import Path
 
+from parse_bench.evaluation.reports.formatting import (
+    metric_display_name,
+    stat_format_strings,
+)
 from parse_bench.schemas.evaluation import EvaluationSummary
 
 
@@ -152,7 +156,8 @@ def export_html(summary: EvaluationSummary, report_dir: Path) -> Path:
     for stat_name, agg in sorted(summary.aggregate_stats.items()):
         unit = agg.get("unit", "")
         display_name = stat_name.replace("_", " ").title()
-        fmt = ".6f" if "$" in unit else ".0f"
+        fmt, _ = stat_format_strings(unit)
+        fmt = ".0f" if "$" not in unit else fmt
         html_lines.extend(
             [
                 "            <div class='summary-card'>",
@@ -168,9 +173,7 @@ def export_html(summary: EvaluationSummary, report_dir: Path) -> Path:
     for stat_name, agg in sorted(summary.aggregate_stats.items()):
         unit = agg.get("unit", "")
         display_name = stat_name.replace("_", " ").title()
-        is_currency = "$" in unit
-        fmt = ".6f" if is_currency else ".1f"
-        fmt_total = ".4f" if is_currency else ".0f"
+        fmt, fmt_total = stat_format_strings(unit)
         html_lines.extend(
             [
                 "",
@@ -253,24 +256,6 @@ def export_html(summary: EvaluationSummary, report_dir: Path) -> Path:
             reverse=True,
         )
 
-        metric_display_names = {
-            "teds": "TEDS (All)",
-            "teds_predicted": "TEDS (Among Predicted Tables)",
-            "teds_struct": "TEDS-Struct (All)",
-            "teds_struct_predicted": "TEDS-Struct (Among Predicted Tables)",
-            "teds_struct_bool": "TEDS-Struct+BoolContent (All)",
-            "teds_struct_bool_predicted": "TEDS-Struct+BoolContent (Among Predicted Tables)",
-            "grits_con": "GriTS Con (All)",
-            "grits_con_predicted": "GriTS Con (Among Predicted Tables)",
-            "ref_grits_con": "Ref GriTS Con (All)",
-            "ref_grits_con_predicted": "Ref GriTS Con (Among Predicted Tables)",
-            "rule_pass_rate": "Rule Pass Rate",
-            "text_similarity": "Text Similarity",
-            "accuracy": "Accuracy",
-            "qa_answer_match": "QA Match",
-            "layout_reading_order_pass_rate": "Layout Reading Order Pass Rate",
-        }
-
         for base_name, values in sorted_metrics:
             avg_val = values.get("avg", 0)
             min_val = values.get("min", 0)
@@ -284,10 +269,7 @@ def export_html(summary: EvaluationSummary, report_dir: Path) -> Path:
             else:
                 color_class = "low"
 
-            display_name = metric_display_names.get(
-                base_name,
-                base_name.replace("_", " ").replace("field accuracy ", "").title(),
-            )
+            display_name = metric_display_name(base_name)
             html_lines.append(
                 f"                <tr>"
                 f"<td>{display_name}</td>"
