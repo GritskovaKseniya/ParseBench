@@ -3,6 +3,7 @@
 import asyncio
 import concurrent.futures
 import json
+import logging
 import os
 import shutil
 import subprocess
@@ -43,6 +44,8 @@ from parse_bench.schemas.pipeline_io import (
 )
 from parse_bench.schemas.product import ProductType
 from parse_bench.test_cases.schema import TestCase
+
+logger = logging.getLogger(__name__)
 
 # Retry configuration for transient / rate-limit errors
 MAX_RETRIES = 5
@@ -362,7 +365,7 @@ class InferenceRunner:
             self._write_parse_job_log_artifacts(raw_result=raw_result, raw_path=raw_path)
         except Exception:
             # Never fail inference because optional parse logs retrieval failed.
-            pass
+            logger.debug("Failed to write parse job log artifacts for %s", example_id, exc_info=True)
 
     def _find_log_viewer_script(self) -> Path | None:
         """Locate sibling log-viewer entrypoint (`experimental/log-viewer/index.js`)."""
@@ -371,7 +374,8 @@ class InferenceRunner:
             candidate = workspace_root / "log-viewer" / "index.js"
             if candidate.exists() and candidate.is_file():
                 return candidate
-        except Exception:
+        except (IndexError, OSError) as exc:
+            logger.debug("Could not locate log-viewer script: %s", exc)
             return None
         return None
 

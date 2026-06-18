@@ -1,6 +1,7 @@
 """Command-line interface for running evaluation on inference results."""
 
 import json
+import logging
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -22,6 +23,8 @@ from parse_bench.evaluation.reports import (
 )
 from parse_bench.evaluation.runner import EvaluationRunner
 from parse_bench.schemas.evaluation import EvaluationSummary
+
+logger = logging.getLogger(__name__)
 
 
 class EvaluationCLI:
@@ -106,8 +109,8 @@ class EvaluationCLI:
                         # Stop searching once we found valid metadata for test_cases_dir
                         if test_cases_dir is not None:
                             break
-                    except Exception:
-                        pass  # Ignore errors reading metadata, try next file
+                    except (json.JSONDecodeError, OSError) as exc:
+                        logger.debug("Failed to read metadata from %s: %s", metadata_path, exc)
 
             # Infer product_type from actual result files (more reliable than metadata)
             # The metadata may have pipeline's default product_type, but the results
@@ -120,8 +123,8 @@ class EvaluationCLI:
                         if "product_type" in result_data:
                             product_type = result_data["product_type"]
                             break
-                    except Exception:
-                        pass
+                    except (json.JSONDecodeError, OSError) as exc:
+                        logger.debug("Failed to read result file %s: %s", result_file, exc)
 
             test_cases_dir_path = Path(test_cases_dir) if test_cases_dir else None
             if verbose and not test_cases_dir_path:
@@ -297,8 +300,8 @@ class EvaluationCLI:
                                 test_cases_dir = candidate
                         if test_cases_dir is not None:
                             break
-                    except Exception:
-                        pass
+                    except (json.JSONDecodeError, OSError) as exc:
+                        logger.debug("Failed to read metadata from %s: %s", metadata_path, exc)
 
             test_cases_dir_path = Path(test_cases_dir) if test_cases_dir else None
             output_dir_path = Path(output_dir) if output_dir else evaluation_path

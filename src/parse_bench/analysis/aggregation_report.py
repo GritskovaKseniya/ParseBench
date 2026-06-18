@@ -10,6 +10,7 @@ warm editorial palette) as the detailed evaluation reports.
 from __future__ import annotations
 
 import json
+import logging
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -22,13 +23,16 @@ from parse_bench.analysis.metric_definitions import (
 )
 from parse_bench.schemas.evaluation import EvaluationSummary
 
+logger = logging.getLogger(__name__)
+
 
 def _load_category_summary(report_json: Path) -> EvaluationSummary | None:
     """Load an EvaluationSummary from a per-category report JSON."""
     try:
         data = json.loads(report_json.read_text(encoding="utf-8"))
         return EvaluationSummary.model_validate(data)
-    except Exception:
+    except (json.JSONDecodeError, OSError, ValueError) as exc:
+        logger.warning("Failed to load category summary from %s: %s", report_json, exc)
         return None
 
 
@@ -104,8 +108,8 @@ def generate_aggregation_report(
     if metadata_path.exists():
         try:
             pipeline_metadata = json.loads(metadata_path.read_text(encoding="utf-8")).get("pipeline", {})
-        except Exception:
-            pass
+        except (json.JSONDecodeError, OSError) as exc:
+            logger.warning("Failed to read pipeline metadata from %s: %s", metadata_path, exc)
 
     if not pipeline_name and pipeline_metadata.get("pipeline_name"):
         pipeline_name = pipeline_metadata["pipeline_name"]

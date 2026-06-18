@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import sys
 import unicodedata
@@ -38,7 +39,7 @@ from parse_bench.evaluation.metric_aggregation import add_precision_recall_f1_ag
 from parse_bench.evaluation.stats import build_operational_stats
 from parse_bench.schemas.evaluation import EvaluationResult, EvaluationSummary
 from parse_bench.schemas.layout_detection_output import LayoutOutput
-from parse_bench.schemas.pipeline_io import InferenceResult, InferenceRequest
+from parse_bench.schemas.pipeline_io import InferenceRequest, InferenceResult
 from parse_bench.schemas.product import ProductType
 from parse_bench.test_cases import load_test_cases
 from parse_bench.test_cases.parse_rule_schemas import get_rule_type
@@ -52,6 +53,8 @@ from parse_bench.test_cases.schema import (
 
 if TYPE_CHECKING:
     from parse_bench.schemas.parse_output import ParseOutput
+
+logger = logging.getLogger(__name__)
 
 
 def _is_skipped_result(result: EvaluationResult) -> bool:
@@ -390,7 +393,8 @@ class EvaluationRunner:
             with open(result_path) as f:
                 data = json.load(f)
             return InferenceResult.model_validate(data)
-        except Exception:
+        except (json.JSONDecodeError, OSError, ValueError) as exc:
+            logger.warning("Failed to load inference result from %s: %s", result_path, exc)
             return None
 
     def _find_result_files(self, output_dir: Path) -> list[Path]:
@@ -1043,8 +1047,8 @@ class EvaluationRunner:
                         except FuturesTimeoutError:
                             failed += 1
                             log_progress("unknown", f"FAILED (worker timed out after {worker_timeout}s)")
-                        except Exception:
-                            # Worker process error
+                        except Exception as exc:
+                            logger.warning("Worker process error during evaluation: %s", exc, exc_info=True)
                             failed += 1
                             log_progress("unknown", "FAILED (worker error)")
 
@@ -1104,6 +1108,7 @@ class EvaluationRunner:
                         iou_threshold=0.5,
                     )
                 except Exception as e:
+                    logger.warning("Failed to compute confusion matrix: %s", e, exc_info=True)
                     print(f"Warning: Failed to compute confusion matrix: {e}", file=sys.stderr)
 
         # Aggregate per-tag metrics

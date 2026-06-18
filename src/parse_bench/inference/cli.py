@@ -1,6 +1,7 @@
 """Command-line interface for running inference."""
 
 import asyncio
+import logging
 import os
 import sys
 from collections import defaultdict
@@ -21,6 +22,8 @@ from parse_bench.test_cases.schema import (
     LayoutDetectionTestCase,
     TestCase,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def _detect_product_type(test_cases: list[TestCase]) -> ProductType | None:
@@ -60,8 +63,8 @@ class InferenceCLI:
                 pipeline_def = get_pipeline(pipeline_name)
                 product_type = pipeline_def.product_type.value
                 pipelines_by_product[product_type].append((pipeline_name, pipeline_def.provider_name))
-            except Exception:
-                # If we can't get the pipeline, skip it
+            except (ValueError, KeyError) as exc:
+                logger.debug("Skipping pipeline '%s': %s", pipeline_name, exc)
                 continue
 
         if not pipelines_by_product:

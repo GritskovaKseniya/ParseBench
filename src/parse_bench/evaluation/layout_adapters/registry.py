@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 
 from parse_bench.evaluation.layout_adapters.base import LayoutAdapter
 from parse_bench.inference.pipelines import get_pipeline
 from parse_bench.schemas.pipeline_io import InferenceResult
+
+logger = logging.getLogger(__name__)
 
 _DEFAULT_LAYOUT_ADAPTER_KEY = "__default__"
 
@@ -59,7 +62,8 @@ def resolve_layout_provider_name(inference_result: InferenceResult) -> str | Non
     try:
         pipeline_spec = get_pipeline(inference_result.pipeline_name)
         return pipeline_spec.provider_name
-    except Exception:
+    except (ValueError, KeyError) as exc:
+        logger.debug("Could not resolve provider name for pipeline '%s': %s", inference_result.pipeline_name, exc)
         return None
 
 

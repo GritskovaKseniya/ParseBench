@@ -3,12 +3,15 @@ Copyright (C) 2021 Microsoft Corporation
 """
 
 import itertools
+import logging
 import xml.etree.ElementTree as ET
 from collections import defaultdict
 from difflib import SequenceMatcher
 
 import numpy as np
 from fitz import Rect
+
+logger = logging.getLogger(__name__)
 
 
 def compute_fscore(num_true_positives, num_true, num_positives):
@@ -442,8 +445,8 @@ def html_to_cells(table_html):
     """
     try:
         tree = ET.fromstring(table_html)
-    except Exception as e:
-        print(e)
+    except ET.ParseError as e:
+        logger.warning("Failed to parse table HTML: %s", e)
         return None
 
     table_cells = []
@@ -475,7 +478,7 @@ def html_to_cells(table_html):
                 current_column = min(
                     set(range(max_occupied_column + 2)).difference(occupied_columns_by_row[current_row])
                 )
-            except Exception:
+            except (ValueError, KeyError):
                 current_column = 0
             column_nums = list(range(current_column, current_column + colspan))
             for row_num in row_nums:

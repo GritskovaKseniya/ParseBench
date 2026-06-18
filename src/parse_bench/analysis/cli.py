@@ -1,6 +1,7 @@
 """Command-line interface for analysis tools."""
 
 import json
+import logging
 import sys
 import webbrowser
 from pathlib import Path
@@ -13,6 +14,8 @@ from parse_bench.analysis.comparison_report import generate_comparison_html
 from parse_bench.analysis.detailed_report import generate_detailed_html_report
 from parse_bench.analysis.leaderboard_report import generate_leaderboard_report
 from parse_bench.schemas.evaluation import EvaluationSummary
+
+logger = logging.getLogger(__name__)
 
 
 class AnalysisCLI:
@@ -70,8 +73,8 @@ class AnalysisCLI:
                             candidate = Path(metadata["test_cases_dir"])
                             if candidate.exists() and candidate.is_dir():
                                 test_cases_dir = candidate
-                    except Exception:
-                        pass
+                    except (json.JSONDecodeError, OSError) as exc:
+                        logger.debug("Failed to read metadata from %s: %s", metadata_path, exc)
 
             test_cases_path = Path(test_cases_dir) if test_cases_dir else None
 
@@ -222,8 +225,8 @@ class AnalysisCLI:
                             candidate = Path(metadata["test_cases_dir"])
                             if candidate.exists() and candidate.is_dir():
                                 test_cases_dir = candidate
-                    except Exception:
-                        pass
+                    except (json.JSONDecodeError, OSError) as exc:
+                        logger.debug("Failed to read metadata from %s: %s", metadata_path, exc)
 
             test_cases_path = Path(test_cases_dir) if test_cases_dir else None
 
@@ -240,8 +243,8 @@ class AnalysisCLI:
                             candidate = Path(metadata["output_dir"])
                             if candidate.exists() and candidate.is_dir():
                                 output_dir = candidate
-                    except Exception:
-                        pass
+                    except (json.JSONDecodeError, OSError) as exc:
+                        logger.debug("Failed to read metadata from %s: %s", metadata_path, exc)
                 if output_dir is None:
                     output_dir = evaluation_path
             output_path = Path(output_dir)

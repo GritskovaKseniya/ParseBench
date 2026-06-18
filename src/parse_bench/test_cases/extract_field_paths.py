@@ -116,7 +116,7 @@ def inflate_expected_output(rules: Iterable[Any]) -> dict[str, Any]:
             continue
         try:
             existing = get_path(out, tokens, default=_MISSING)
-        except Exception:
+        except (KeyError, IndexError, TypeError):
             existing = _MISSING
         if existing is _MISSING or existing is None:
             set_path(out, tokens, value)
